@@ -45,7 +45,7 @@ var replayMode = Boolean(process.env.GATEWAY_REPLAY_FILE);
 var lastTelemetryAt = null;
 var gatewayStartedAt = Date.now();
 io = require('socket.io')().listen(socketPort)    //usage in 2.3.0:  io = require('socket.io').listen(socketPort);
-var serialport = require("serialport");                         //https://github.com/node-serialport/node-serialport
+var serialport = replayMode ? null : require("serialport");                         //https://github.com/node-serialport/node-serialport
 var Datastore = require('nedb');                                //https://github.com/louischatriot/nedb
 var nodemailer = require('nodemailer');                         //https://github.com/andris9/Nodemailer
 var http = require('http');
@@ -264,11 +264,12 @@ global.getGraphData = function(nodeId, metricKey, start, end, exportMode) {
     if (metricsDef.metrics[k].name == metricKey)
     {
       if (metricsDef.metrics[k].graphOptions != undefined)
-        graphOptions = metricsDef.metrics[k].graphOptions;
+        graphOptions = Object.assign({}, metricsDef.metrics[k].graphOptions);
       break;
     }
   }
   graphOptions.metricName=metricKey;
+  graphOptions.nodeId=nodeId;
   return { graphData:graphData, options : graphOptions };
 }
 
@@ -576,17 +577,14 @@ io.sockets.on('connection', function (socket) {
   socket.on('CONTROLCLICK', function (control) {
     if (control.action) sendMessageToNode({nodeId:control.nodeId, action:control.action});
     //console.log('CONTROLCLICK:' + JSON.stringify(control));
-    if (control.nodeType && control.controlKey && control.stateKey)
-      if (metricsDef.motes[control.nodeType].controls[control.controlKey].states[control.stateKey].serverExecute != null)
-      {
-        db.findOne({ _id : control.nodeId }, function (err, node) {
-          if (node)
-          {
-            //console.log('CONTROLCLICK running node:' + JSON.stringify(node));
-            metricsDef.motes[control.nodeType].controls[control.controlKey].states[control.stateKey].serverExecute(node);
-          }
-        });
-      }
+    var mote = metricsDef.motes[control.nodeType];
+    var definition = mote && mote.controls && mote.controls[control.controlKey];
+    var state = definition && definition.states && definition.states[control.stateKey];
+    if (state && typeof state.serverExecute === 'function') {
+      db.findOne({ _id: control.nodeId }, function (err, node) {
+        if (!err && node) state.serverExecute(node);
+      });
+    }
   });
 
   socket.on('NODEMESSAGE', function (msg) {
@@ -1198,7 +1196,7 @@ function httpEndPointHandler(req, res) {
       db.findOne({_id:id}, function (err, doc) {
         if (doc == null)
         {
-          if (settings.general.genNodeIfNoMatch.value == true || settings.general.genNodeIfNoMatch.value == 'true' || hasMatchedMetrics)
+          if (settings.general.genNodeIfNoMatch.value == true || settings.general.genNodeIfNoMatch.value == 'true' || matchedMetrics > 0)
           {
             db.insert(entry);
             console.info(`   [${id}] DB-Insert new _id:${id}`);

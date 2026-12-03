@@ -65,7 +65,7 @@ settings editor.
 | ![Legacy gateway UI](docs/screenshots/legacy-before.png) | ![Modern gateway UI](docs/screenshots/modern-after.png) |
 
 These images were captured from the upstream legacy baseline and the safe
-preview server. The modern screen is a replay-backed preview; it does not
+preview server. The modern screen is a synthetic preview; it does not
 claim that the production Pi has already been cut over.
 
 ### One-command local setup
@@ -77,7 +77,7 @@ Use the checked-in helper for a test-only setup or a hardware-free UI preview:
 ./setup.sh preview
 ```
 
-The preview listens on HTTPS port `17443` and uses the development credentials
+The preview binds only to localhost, on HTTPS port `17443` and uses the development credentials
 `chap` / `chap`. Open `https://localhost:17443/`; the original interface is at
 `https://localhost:17443/legacy/`. The preview never opens the serial device or
 writes the production database. Use `./setup.sh gateway` only on the Pi, after
@@ -128,6 +128,10 @@ while preserving the private-LAN deployment option.
 
 ### Production deployment workflow
 
+Merging this repository does not deploy the modern UI. Treat cutover as a
+separately approved change; see [CUTOVER.md](CUTOVER.md). Keep existing site
+configuration and untracked credentials out of commits and stashes.
+
 1. Review and merge the GitHub pull request.
 2. On the Pi, back up `data/`, `settings.json5`, `data/secure/`, and the systemd/nginx configuration.
 3. Fetch the merged commit into a release directory.
@@ -135,3 +139,18 @@ while preserving the private-LAN deployment option.
 5. Stop the service briefly, switch the `/home/pi/gateway` symlink or checkout, and start it again.
 6. Verify `/healthz`, the UI, Socket.IO updates, and a real weather packet.
 7. Keep the previous release available for rollback until telemetry has been confirmed.
+
+
+### Validation and runtime compatibility
+
+`npm test` runs metric fixtures, production UI event-contract checks, and
+localhost integration checks for the authenticated preview and isolated gateway
+replay. The integration test uses a temporary database, clears fixture email
+credentials, and never loads a native serial binding or opens a radio. Its test
+processes and temporary files are removed on completion. `npm ci --ignore-scripts`
+is sufficient for these checks, but not for running the real radio gateway.
+
+CI exercises the pinned Node 17.4.0 baseline and Node 20.20.2 for compatibility.
+These old runtimes are not a security recommendation. Node 26 cannot run the
+current NeDB dependency because removed `util` APIs are still used; a maintained
+runtime migration requires a separate dependency/native-binding review.

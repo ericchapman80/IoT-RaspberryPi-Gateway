@@ -25,14 +25,22 @@ var ROOT = path.resolve(__dirname, '..');
 var HTTP_PORT  = parseInt(process.env.PREVIEW_HTTP_PORT  || '17880', 10);
 var HTTPS_PORT = parseInt(process.env.PREVIEW_HTTPS_PORT || '17443', 10);
 
-// Load the real metrics/motes/events definitions.
-var metricsDef;
-try {
-  metricsDef = require(path.join(ROOT, 'metrics.js'));
-} catch (e) {
-  console.warn('[preview] metrics.js not loadable (', e.message, ') — using minimal stub');
-  metricsDef = { motes: {}, metrics: {}, events: {} };
-}
+// Load the same module definitions as gateway.js without opening hardware.
+var metricsDef = { motes: {}, metrics: {}, events: {} };
+var modulePaths = [path.join(ROOT, 'metrics', 'core.js')];
+fs.readdirSync(path.join(ROOT, 'metrics')).sort().forEach(function (name) {
+  var entry = path.join(ROOT, 'metrics', name);
+  if (fs.statSync(entry).isDirectory()) {
+    fs.readdirSync(entry).sort().filter(function (file) { return file.endsWith('.js'); })
+      .forEach(function (file) { modulePaths.push(path.join(entry, file)); });
+  } else if (name.endsWith('.js') && name !== 'core.js') modulePaths.push(entry);
+});
+modulePaths.forEach(function (file) {
+  var definition = require(file);
+  ['motes', 'metrics', 'events'].forEach(function (key) {
+    Object.assign(metricsDef[key], definition[key] || {});
+  });
+});
 
 // Basic auth. Default preview credentials: chap / chap
 // Override with PREVIEW_AUTH_FILE=/path/to/htpasswd, or PREVIEW_AUTH=off to disable.
@@ -40,9 +48,13 @@ var authFile = process.env.PREVIEW_AUTH_FILE || path.join(ROOT, 'dev', 'preview-
 var app = express();
 app.use(morgan('dev'));
 app.use(compression());
+var authenticate = function (req, res, next) { next(); };
 if (process.env.PREVIEW_AUTH !== 'off') {
   var authBasic = auth.basic({ realm: 'CHAP Gateway Preview', file: authFile });
-  app.use(auth.connect(authBasic));
+  authenticate = function (req, res, next) {
+    authBasic.check(function () { next(); })(req, res);
+  };
+  app.use(authenticate);
 }
 
 // Modernized UI at /
@@ -64,11 +76,11 @@ var httpSrv = http.createServer(function (req, res) {
   var host = (req.headers.host || '').split(':')[0];
   res.writeHead(302, { Location: 'https://' + host + ':' + HTTPS_PORT + req.url });
   res.end();
-}).listen(HTTP_PORT, function () {
+}).listen(HTTP_PORT, '127.0.0.1', function () {
   console.log('[preview] HTTP redirect on ' + HTTP_PORT);
 });
 
-var httpsSrv = https.createServer(httpsOpts, app).listen(HTTPS_PORT, function () {
+var httpsSrv = https.createServer(httpsOpts, app).listen(HTTPS_PORT, '127.0.0.1', function () {
   console.log('[preview] HTTPS + Socket.IO on ' + HTTPS_PORT);
   console.log('[preview] open https://chapmanpi3.local:' + HTTPS_PORT + '/');
 });
@@ -210,6 +222,7 @@ function tickNodes() {
 // Socket.IO — mirrors gateway.js contract, extended with GATEWAYINFO.
 // ---------------------------------------------------------------------------
 var io = socketio(httpsSrv);
+io.engine.use(authenticate);
 var startedAt = Date.now();
 var recentLog = []; // last 200 log entries (for the preview only)
 function logEmit(entry) {
@@ -221,7 +234,7 @@ function logEmit(entry) {
 io.on('connection', function (socket) {
   console.log('[preview] socket connected', socket.id);
   socket.emit('MOTESDEF',    metricsDef.motes);
-  socket.emit('METRICSDEF',  metricsDef.metrics);
+  socket.emit('METRICSDEF',  metricsDef);
   socket.emit('EVENTSDEF',   metricsDef.events);
   socket.emit('SETTINGSDEF', { general: { language: { value: 'en' } } });
   socket.emit('SERVERTIME',  Date.now());

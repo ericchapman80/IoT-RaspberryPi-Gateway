@@ -31,7 +31,7 @@
   "scripts": {
     "preinstall": "",
     "start": "node gateway.js",
-    "test": "node test/metrics-fixtures.js"
+    "test": "node test/metrics-fixtures.js && node test/ui-contract.js && node test/runtime-smoke.js"
   },
   "devDependencies": {
     "compression": "^1.7.5",
