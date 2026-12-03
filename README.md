@@ -33,3 +33,124 @@ https://www.youtube.com/watch?v=F15dEqZ4pMM
 
 ### 3rd party custom gateway setup overview
 https://www.youtube.com/watch?v=DP83RJeTpUY
+
+## Modern development and deployment
+
+The GitHub repository is the source of truth. The Raspberry Pi should run a
+clean checkout of a reviewed commit; credentials, runtime configuration,
+databases, logs, and TLS keys must remain outside Git.
+
+The supported runtime is pinned in `.nvmrc` (`Node.js v17.4.0`, matching the
+current Pi 3 deployment and `serialport~9.0.7`). Install and test with:
+
+```bash
+nvm install
+nvm use
+npm ci
+npm test
+```
+
+The test command exercises fixture coverage for every bundled node module
+without opening the serial device or modifying a database.
+
+### UI modernization: before and after
+
+The existing gateway UI remains available at `/legacy` during the migration.
+The modernization adds a responsive dashboard with live metric cards, device
+navigation, event activity, node detail drawers, sparklines, controls, and a
+settings editor.
+
+| Legacy UI | Modern UI |
+| --- | --- |
+| ![Legacy gateway UI](docs/screenshots/legacy-before.png) | ![Modern gateway UI](docs/screenshots/modern-after.png) |
+
+These images were captured from the upstream legacy baseline and the safe
+preview server. The modern screen is a synthetic preview; it does not
+claim that the production Pi has already been cut over.
+
+### One-command local setup
+
+Use the checked-in helper for a test-only setup or a hardware-free UI preview:
+
+```bash
+./setup.sh test
+./setup.sh preview
+```
+
+The preview binds only to localhost, on HTTPS port `17443` and uses the development credentials
+`chap` / `chap`. Open `https://localhost:17443/`; the original interface is at
+`https://localhost:17443/legacy/`. The preview never opens the serial device or
+writes the production database. Use `./setup.sh gateway` only on the Pi, after
+backing up its configuration and data and confirming the required native
+`serialport` module is available for that Node/architecture combination.
+
+### Health and live telemetry
+
+The gateway exposes an authenticated `/healthz` endpoint through nginx. It
+reports the running version, uptime, replay status, serial port, and age of
+the last telemetry packet. The `/httpendpoint/` route accepts the existing
+query-string ingestion format and broadcasts accepted values to connected
+Socket.IO clients.
+
+### Safe serial replay
+
+Replay mode lets a second instance exercise the UI and realtime pipeline
+without opening the production radio device:
+
+```bash
+GATEWAY_DB_DIR=data/replay-db \
+GATEWAY_SOCKET_PORT=8180 \
+GATEWAY_HTTP_ENDPOINT_PORT=8181 \
+GATEWAY_REPLAY_FILE=test/fixtures/weather.log \
+GATEWAY_REPLAY_INTERVAL_MS=2000 \
+npm start
+```
+
+Use a separate nginx location or SSH tunnel for the replay ports. Never point
+the replay instance at the production `data/db` directory.
+
+### Authentication guidance
+
+The current deployment uses nginx TLS plus HTTP Basic Authentication and an
+htpasswd file. This is acceptable for a private LAN when the Pi firewall and
+nginx allowlist are maintained, but it is not appropriate to expose directly
+to the public Internet. For any externally reachable ingestion endpoint, set
+`GATEWAY_API_TOKEN`; `/healthz` and `/httpendpoint/` then require:
+
+```text
+Authorization: Bearer <token>
+```
+
+Use a long random token stored in the service environment or a root-readable
+environment file, never in `settings.json5` or Git. A future auth upgrade
+should replace Basic Auth with an identity-aware reverse proxy or mutual TLS,
+while preserving the private-LAN deployment option.
+
+### Production deployment workflow
+
+Merging this repository does not deploy the modern UI. Treat cutover as a
+separately approved change; see [CUTOVER.md](CUTOVER.md). Keep existing site
+configuration and untracked credentials out of commits and stashes.
+
+1. Review and merge the GitHub pull request.
+2. On the Pi, back up `data/`, `settings.json5`, `data/secure/`, and the systemd/nginx configuration.
+3. Fetch the merged commit into a release directory.
+4. Run `npm ci` and `npm test` before switching the service.
+5. Stop the service briefly, switch the `/home/pi/gateway` symlink or checkout, and start it again.
+6. Verify `/healthz`, the UI, Socket.IO updates, and a real weather packet.
+7. Keep the previous release available for rollback until telemetry has been confirmed.
+
+
+### Validation and runtime compatibility
+
+`npm test` runs metric fixtures, production UI event-contract checks, and
+localhost integration checks for the authenticated preview and isolated gateway
+replay. The integration test uses a temporary database, clears fixture email
+credentials, and never loads a native serial binding or opens a radio. Its test
+processes and temporary files are removed on completion. `npm ci --ignore-scripts`
+is sufficient for these checks, but not for running the real radio gateway.
+
+CI exercises the pinned Node 17.4.0 baseline and Node 20.20.2 for compatibility.
+These old runtimes are not a security recommendation. Node 26 cannot run the
+current NeDB dependency because removed `util` APIs are still used; a maintained
+runtime migration requires a separate dependency/native-binding review.
