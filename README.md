@@ -33,3 +33,33 @@ https://www.youtube.com/watch?v=F15dEqZ4pMM
 
 ### 3rd party custom gateway setup overview
 https://www.youtube.com/watch?v=DP83RJeTpUY
+
+
+### Optional OpenWeatherMap metric
+
+`metrics/_LowPowerLab/openWeatherMap.js` polls every ten minutes and emits
+synthetic temperature (Fahrenheit), humidity, and pressure (inHg) readings.
+Configure `OPENWEATHER_API_KEY` and `OPENWEATHER_CITY_ID` in the gateway service
+environment using a root-owned `0600` environment file. Never commit API keys
+or full request URLs. Keep the existing weather node's metric selection when
+adopting this module.
+
+Requests time out after 15 seconds. Network errors, unsuccessful HTTP responses,
+invalid JSON, invalid measurements, and database lookup failures produce a
+sanitized diagnostic and return without generating telemetry. The gateway stays
+running and can try again at its next scheduled poll. Existing valid readings
+are preserved. Missing configuration also fails safely.
+
+Run the dependency-free regression suite with:
+
+```sh
+node test/openweathermap.cjs
+```
+
+For an existing site-local copy, preserve its credential configuration and back
+up the original outside the metric discovery directory before replacing code.
+Validate JavaScript syntax and the regression suite before restarting only the
+gateway service. Verify radio telemetry and weather telemetry afterward. Restore
+the protected backup and restart the gateway if rollback is needed. Moving an
+existing site's credentials into the environment is a separate deployment step;
+this repository contains no site credentials.
