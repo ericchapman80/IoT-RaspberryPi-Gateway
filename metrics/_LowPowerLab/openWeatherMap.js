@@ -1,9 +1,41 @@
 // Optional OpenWeatherMap metric. Credentials belong in the service environment.
-const request = require('request');
+const https = require('https');
 const apiKey = process.env.OPENWEATHER_API_KEY;
 const cityId = process.env.OPENWEATHER_CITY_ID;
 const url = 'https://api.openweathermap.org/data/2.5/weather?id=' +
   encodeURIComponent(cityId || '') + '&units=imperial&appid=' + encodeURIComponent(apiKey || '');
+
+// Bound response memory and complete each poll once, including stream failures.
+function fetchWeather(callback) {
+  let completed = false;
+  const finish = function (err, response, body) {
+    if (completed) return;
+    completed = true;
+    callback(err, response, body);
+  };
+  const req = https.get(url, function (response) {
+    if (!response) { finish(new Error('missing response')); return; }
+    let body = '';
+    response.setEncoding('utf8');
+    response.on('error', function (err) { finish(err); });
+    response.on('aborted', function () { finish(new Error('response aborted')); });
+    response.on('data', function (chunk) {
+      if (completed) return;
+      body += chunk;
+      if (body.length > 65536) {
+        finish(new Error('weather response too large'));
+        response.destroy();
+        req.destroy();
+      }
+    });
+    response.on('end', function () { finish(null, response, body); });
+  });
+  req.on('error', function (err) { finish(err); });
+  req.setTimeout(15000, function () {
+    finish(new Error('weather request timed out'));
+    req.destroy();
+  });
+}
 
 exports.metrics = {
   F : { name:'F', regexp:/\bF\:(-?\d+\.\d+)\b/i, value:'', duplicateInterval:3600, unit:'°', pin:1, graph:1, graphValSuffix:'F', graphOptions:{ legendLbl:'Temperature', lines: { lineWidth:1 } }},
@@ -25,7 +57,7 @@ exports.events = {
       db.findOne({ _id : nodeAtScheduleTime._id }, function (err, nodeRightNow) {
         if (err) { reportFailure('database lookup failed'); return; }
         if (!nodeRightNow) return;
-        request.get({url: url, timeout: 15000}, function (err, response, body) {
+        fetchWeather(function (err, response, body) {
           if (err) { reportFailure('weather request failed'); return; }
           if (!response || response.statusCode !== 200) {
             reportFailure('weather service returned an unsuccessful response');

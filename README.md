@@ -44,7 +44,8 @@ environment using a root-owned `0600` environment file. Never commit API keys
 or full request URLs. Keep the existing weather node's metric selection when
 adopting this module.
 
-Requests time out after 15 seconds. Network errors, unsuccessful HTTP responses,
+The module uses Node's built-in HTTPS client with a bounded response buffer; no
+additional dependency is required. Requests time out after 15 seconds. Network errors, unsuccessful HTTP responses,
 invalid JSON, invalid measurements, and database lookup failures produce a
 sanitized diagnostic and return without generating telemetry. The gateway stays
 running and can try again at its next scheduled poll. Existing valid readings
