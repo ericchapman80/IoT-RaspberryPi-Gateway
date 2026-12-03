@@ -20,24 +20,29 @@
     "console-stamp": "^3.0.2",
     "json5": "~2.2.0",
     "merge": "^2.1.1",
-    "nconf": "~0.11.2",
-    "nedb": "~1.8",
-    "nodemailer": "^6.6.0",
-    "serialport": "~9.0.7",
-    "socket.io": "~4.1.0",
+    "nconf": "0.13.0",
+    "nedb": "npm:@seald-io/nedb@4.1.2",
+    "nodemailer": "10.6.3",
+    "serialport": "13.0.0",
+    "socket.io": "^4.8.1",
     "speedtest-net": "^1.6.2",
     "suncalc": "~1.8"
   },
   "scripts": {
     "preinstall": "",
     "start": "node gateway.js",
-    "test": "node test/metrics-fixtures.js && node test/ui-contract.js && node test/runtime-smoke.js && node test/openweathermap.cjs"
+    "test": "node test/metrics-fixtures.js && node test/ui-contract.js && node test/runtime-smoke.js && node test/openweathermap.cjs && node test/runtime-migration.js"
   },
   "devDependencies": {
     "compression": "^1.7.5",
     "express": "^4.21.2",
     "http-auth": "^4.2.0",
-    "morgan": "^1.10.0",
-    "socket.io": "^4.8.1"
+    "morgan": "^1.10.0"
+  },
+  "overrides": {
+    "xml2js": "0.6.2"
+  },
+  "engines": {
+    "node": ">=22 <23"
   }
 }

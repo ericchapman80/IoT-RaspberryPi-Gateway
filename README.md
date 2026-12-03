@@ -70,8 +70,9 @@ The GitHub repository is the source of truth. The Raspberry Pi should run a
 clean checkout of a reviewed commit; credentials, runtime configuration,
 databases, logs, and TLS keys must remain outside Git.
 
-The supported runtime is pinned in `.nvmrc` (`Node.js v17.4.0`, matching the
-current Pi 3 deployment and `serialport~9.0.7`). Install and test with:
+The release candidate runtime is pinned in `.nvmrc` (`Node.js v22.23.5`) with
+SerialPort 13. Target-native loading and a protected restore test are required
+before switching an existing installation. Install and test in isolation with:
 
 ```bash
 nvm install
@@ -180,7 +181,8 @@ credentials, and never loads a native serial binding or opens a radio. Its test
 processes and temporary files are removed on completion. `npm ci --ignore-scripts`
 is sufficient for these checks, but not for running the real radio gateway.
 
-CI exercises the pinned Node 17.4.0 baseline and Node 20.20.2 for compatibility.
-These old runtimes are not a security recommendation. Node 26 cannot run the
-current NeDB dependency because removed `util` APIs are still used; a maintained
-runtime migration requires a separate dependency/native-binding review.
+CI exercises Node 22.23.5 on Linux and macOS. The runtime candidate uses a
+maintained NeDB fork and current native SerialPort API. Additional migration
+checks cover legacy datastore fixtures, native module load and mock serial
+framing, and the XML parser used by the legacy speed-test interface. See
+[MODERNIZATION.md](MODERNIZATION.md) for audit scope and target-hardware gates.
