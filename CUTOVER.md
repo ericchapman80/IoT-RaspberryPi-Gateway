@@ -52,3 +52,32 @@ Do not delete either database or old storage as part of an acceptance test.
 
 Record candidate and previous commits, backup references, health evidence, and
 remaining risks. CHAP's repository and host-selection rules still apply.
+
+## Release assembly and rollback contract
+
+Use a new immutable release directory and a separate versioned Node runtime.
+Retain the existing service identity; change its command/working directory through
+a backed-up override only at the approved window. A merge is not an in-place
+pull, install, or deployment instruction.
+
+Inventory and preserve site-local modules, helpers, settings, nginx files,
+certificates, and authentication files. Review overlay hashes before assembling
+the candidate; relative imports used by private providers must keep working.
+The OpenWeatherMap module now reads `OPENWEATHER_API_KEY` and
+`OPENWEATHER_CITY_ID` from a protected service environment file. Extract existing
+values locally without printing them; preserve the original credential-bearing
+module in the protected rollback backup. Do not copy credentials into the release
+repository or public PR.
+
+During the maintenance window, stop the existing gateway writer, create a mode
+0600 backup under a mode 0700 directory, and verify its archive/hash and isolated
+restore. Back up code, data, private overlays, configuration, units, and nginx
+state. Copy data into the candidate release; keep the original data untouched.
+A rollback restores the previous service/nginx configuration and original data;
+telemetry written only to the candidate after cutover is retained separately and
+may require reconciliation. Do not delete either copy.
+
+Keep the family display and its diagnostic collector running throughout gateway
+staging/cutover. Any SD-card I/O faults, uncertain configuration authority, failed
+native load, failed restore, or broadened listener/authentication boundary stops
+the deployment. Record real-radio telemetry only after the single-owner switch.

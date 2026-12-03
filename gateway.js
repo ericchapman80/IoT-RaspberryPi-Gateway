@@ -39,13 +39,14 @@ nconf.argv().file({ file: process.env.GATEWAY_SETTINGS_FILE || './settings.json5
 global.settings = nconf.get('settings');
 var dbLog = require('./logUtil.js');
 var socketPort = Number(process.env.GATEWAY_SOCKET_PORT || settings.general.socketPort.value);
+var socketHost = process.env.GATEWAY_SOCKET_HOST || '127.0.0.1';
 var httpEndpointPort = Number(process.env.GATEWAY_HTTP_ENDPOINT_PORT || 8081);
 var httpEndpointHost = process.env.GATEWAY_HTTP_ENDPOINT_HOST || '127.0.0.1';
 var replayMode = Boolean(process.env.GATEWAY_REPLAY_FILE);
 var lastTelemetryAt = null;
 var gatewayStartedAt = Date.now();
-io = require('socket.io')().listen(socketPort)    //usage in 2.3.0:  io = require('socket.io').listen(socketPort);
-var serialport = replayMode ? null : require("serialport");                         //https://github.com/node-serialport/node-serialport
+io = require('socket.io')().listen(require('http').createServer().listen(socketPort, socketHost));
+var serialport = replayMode ? null : require("serialport").SerialPort;                         //https://github.com/node-serialport/node-serialport
 var Datastore = require('nedb');                                //https://github.com/louischatriot/nedb
 var nodemailer = require('nodemailer');                         //https://github.com/andris9/Nodemailer
 var http = require('http');
@@ -89,8 +90,8 @@ if (replayMode) {
 
 var openPort = replayMode ? null : (function f(reopen) {
   if (reopen && port.isOpen) port.close();
-  port = new serialport(settings.serial.port.value, {baudRate : settings.serial.baud.value});
-  parser = port.pipe(new serialport.parsers.Readline()); //new serialport.parsers.Readline(); //port.pipe(parser);
+  port = new serialport({path: settings.serial.port.value, baudRate: settings.serial.baud.value});
+  parser = port.pipe(new (require("serialport").ReadlineParser)());
   parser.on('data', function(data) { processSerialData(data.replace(/\0/g, '')); }); //replace nulls in received string
   port.on('error', function serialErrorHandler(error) {
     msg = 'node-serialport error:' + error.message;
