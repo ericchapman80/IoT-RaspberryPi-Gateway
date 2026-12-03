@@ -267,7 +267,7 @@ function resolveControls(node) {
     const states = active ? [active] : (ctrl.states || []).filter(s => !s.condition);
     states.forEach((s) => {
       out.push({
-        key, action: s.action || '', label: s.label || key,
+        key, stateKey: (ctrl.states || []).indexOf(s), action: s.action || '', label: s.label || key,
         tone: toneFromCss(s.css || ''), icon: s.icon || ''
       });
     });
@@ -626,7 +626,7 @@ function fetchHistory(nodeId, key) {
   withSocket(s => s.emit('GETGRAPHDATA', nodeId, key, start, end));
 }
 function emitControlClick(nodeId, c) {
-  withSocket(s => s.emit('CONTROLCLICK', { nodeId, controlKey: c.key, action: c.action, label: c.label }));
+  withSocket(s => s.emit('CONTROLCLICK', { nodeId, nodeType: (STATE.nodes.get(nodeId) || {}).type, controlKey: c.key, stateKey: c.stateKey, action: c.action, label: c.label }));
 }
 function emitMetricSettings(nodeId, key, metric) {
   withSocket(s => s.emit('UPDATEMETRICSETTINGS', nodeId, key, metric));
@@ -637,8 +637,13 @@ function emitDeleteMetric(nodeId, key) {
   STATE.history.delete(hk);
 }
 function emitNodeSettings(node, patch) {
-  const merged = Object.assign({ _id: node._id, label: node.label, descr: node.descr, type: node.type }, patch);
-  withSocket(s => s.emit('UPDATENODESETTINGS', merged));
+  const merged = Object.assign({}, node, patch);
+  withSocket(s => {
+    s.emit('UPDATENODESETTINGS', merged);
+    STATE.nodes.set(node._id, merged);
+    renderAll();
+    if (STATE.drawerNodeId === node._id) renderDrawer();
+  });
 }
 function emitDeleteNode(nodeId) {
   withSocket(s => s.emit('DELETENODE', nodeId));
@@ -668,9 +673,21 @@ function connect() {
   socket.on('connect_error',     () => setConn('disconnected', 'Connection error'));
 
   socket.on('MOTESDEF',    d => { STATE.motesDef   = d || {}; renderAll(); });
-  socket.on('METRICSDEF',  d => { STATE.metricsDef = d || {}; renderAll(); });
+  socket.on('METRICSDEF', d => {
+    if (d && d.metrics) {
+      STATE.metricsDef = d.metrics;
+      STATE.motesDef = d.motes || {};
+      STATE.eventsDef = d.events || {};
+    } else STATE.metricsDef = d || {};
+    renderAll();
+  });
   socket.on('EVENTSDEF',   d => { STATE.eventsDef  = d || {}; });
   socket.on('SETTINGSDEF', () => {});
+  socket.on('SERVERINFO', info => {
+    STATE.gateway.startedAt = info.uptime;
+    STATE.serverTimeOffset = Date.now() - info.serverMillisSinceEpoch;
+    renderKPIs();
+  });
   socket.on('SERVERTIME',  ts => { STATE.serverTimeOffset = Date.now() - ts; });
   socket.on('GATEWAYINFO', info => { STATE.gateway = Object.assign(STATE.gateway, info || {}); renderKPIs(); renderSettings(); });
 
